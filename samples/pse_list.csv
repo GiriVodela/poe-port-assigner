@@ -1,5 +1,0 @@
-PSE_ID,Location,Rack,Total_PoE_Ports,Max_Power_Budget_W,Max_Watts_Per_Port,Supported_PoE_Standard,Port_Label_Prefix,First_Port_ID
-SW-MDF-01,Basement,MDF,24,370,30,802.3at,POE-,1
-SW-IDF-GF,Ground Floor,IDF-GF,16,240,30,802.3at,POE-,1
-SW-IDF-FF,First Floor,IDF-FF,8,124,30,802.3at,POE-,1
-SW-BT-01,Basement,MDF,8,480,90,802.3bt Type 4,POE-,1
