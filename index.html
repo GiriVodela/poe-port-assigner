@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PoE Port Assigner</title>
+<meta name="description" content="Assign PoE powered devices to switch ports within port, power budget and PoE standard limits. Runs entirely in your browser.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="strip">
+  <div class="wrap">
+    <h1>PoE Port Assigner</h1>
+    <p>Match powered devices (PDs) to PoE switch (PSE) ports within port count, power budget, per-port wattage and PoE standard. Your files never leave this browser.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="inputs" aria-label="Input files">
+    <label class="drop" id="pseDrop" for="pseFile">
+      <input type="file" id="pseFile" accept=".csv,text/csv">
+      <b>1 · PSE list</b>
+      <span>PoE switches: ID, ports, power budget, W per port, standard</span>
+      <em id="pseStatus">No PSE file yet</em>
+      <small>Drop a CSV here or click to choose</small>
+    </label>
+    <label class="drop" id="pdDrop" for="pdFile">
+      <input type="file" id="pdFile" accept=".csv,text/csv">
+      <b>2 · PD list</b>
+      <span>Powered devices: ID, type, location, power, standard</span>
+      <em id="pdStatus">No PD file yet</em>
+      <small>Drop a CSV here or click to choose</small>
+    </label>
+    <div class="side">
+      <button class="pri" id="sample" type="button">Load sample CSVs</button>
+      <button id="clear" type="button">Clear</button>
+      <p class="hint">A D-Tools <i>PoE Associations</i> export (saved as CSV) can go in either box; it holds both lists.</p>
+    </div>
+  </section>
+  <div class="maps"><div id="pseMap"></div><div id="pdMap"></div></div>
+
+  <section class="settings" aria-label="Assignment rules">
+    <label class="chk"><input type="checkbox" id="useLimit" checked> Safety limit</label>
+    <label class="inl"><input type="number" id="limit" value="80" min="1" max="100" step="1" aria-label="Safety limit percent"> % of budget</label>
+    <label class="inl">Budget by
+      <select id="basis"><option value="actual">Device power (W)</option><option value="class">Class allocation (15.4 / 30 / 60 / 90 W)</option></select></label>
+    <label class="inl">Fill
+      <select id="strategy"><option value="pack">Pack switches in list order</option><option value="balance">Balance load across switches</option></select></label>
+    <label class="chk"><input type="checkbox" id="group" checked> Prefer same rack / location / VLAN</label>
+    <span class="grow"></span>
+    <button id="rerun" type="button">Re-run</button>
+    <button id="clearOv" type="button" disabled>Clear manual choices</button>
+  </section>
+
+  <div id="notes" class="notes" hidden></div>
+
+  <section id="empty" class="empty">
+    <p>Load a PSE list and a PD list, or press <b>Load sample CSVs</b> to see the tool working.</p>
+  </section>
+
+  <section id="results" hidden>
+    <div class="tiles" id="tiles"></div>
+
+    <h2>Switch power budgets</h2>
+    <div class="cards" id="pseCards"></div>
+
+    <section id="unassigned" class="unbox" hidden>
+      <h2>Could not be assigned</h2>
+      <ul id="unList"></ul>
+    </section>
+
+    <div class="thead">
+      <h2>Assignments</h2>
+      <div class="tools">
+        <input type="search" id="q" placeholder="Search PD, type, location, switch" aria-label="Search assignments">
+        <select id="fstatus" aria-label="Filter by status">
+          <option value="all">All</option><option value="assigned">Assigned</option><option value="warn">Warnings</option>
+          <option value="unassigned">Unassigned</option><option value="manual">Manual choices</option>
+        </select>
+        <button class="pri" id="dlAll" type="button">Download assignments CSV</button>
+        <button id="dlUn" type="button">Unassigned CSV</button>
+        <button id="dlSum" type="button">Switch summary CSV</button>
+      </div>
+    </div>
+    <p class="count" id="count"></p>
+    <div class="scroll">
+      <table class="grid">
+        <thead><tr><th>PD_ID</th><th>Location</th><th>Needs</th><th>Assigned_PSE_ID</th><th class="n">Port</th><th class="n">Power_Consumed_W</th><th class="n">Remaining_PSE_Budget_W</th><th>Status</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <p class="hint">Change a switch in the table to override the automatic choice. Budgets, ports and warnings update at once; manual choices are kept when you re-run or change the rules.</p>
+  </section>
+</main>
+
+<footer class="wrap foot">Runs 100% client-side. Rules: standard and per-port wattage must match, ports and budget (with optional safety limit) are never exceeded by automatic assignment.</footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
