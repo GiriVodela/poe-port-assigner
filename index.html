@@ -4,40 +4,34 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PoE Port Assigner</title>
-<meta name="description" content="Assign PoE powered devices to switch ports within port, power budget and PoE standard limits. Runs entirely in your browser.">
+<meta name="description" content="Assign PoE powered devices to switch ports from a single D-Tools export, within port, power budget and PoE standard limits. Runs entirely in your browser.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="strip">
   <div class="wrap">
     <h1>PoE Port Assigner</h1>
-    <p>Match powered devices (PDs) to PoE switch (PSE) ports within port count, power budget, per-port wattage and PoE standard. Your files never leave this browser.</p>
+    <p>Drop one D-Tools PoE list. Switches (PSE) and powered devices (PD) are split automatically and matched to ports within port count, power budget, per-port wattage and PoE standard. Your file never leaves this browser.</p>
   </div>
 </header>
 
 <main class="wrap">
-  <section class="inputs" aria-label="Input files">
-    <label class="drop" id="pseDrop" for="pseFile">
-      <input type="file" id="pseFile" accept=".csv,text/csv">
-      <b>1 · PSE list</b>
-      <span>PoE switches: ID, ports, power budget, W per port, standard</span>
-      <em id="pseStatus">No PSE file yet</em>
-      <small>Drop a CSV here or click to choose</small>
-    </label>
-    <label class="drop" id="pdDrop" for="pdFile">
-      <input type="file" id="pdFile" accept=".csv,text/csv">
-      <b>2 · PD list</b>
-      <span>Powered devices: ID, type, location, power, standard</span>
-      <em id="pdStatus">No PD file yet</em>
-      <small>Drop a CSV here or click to choose</small>
+  <section class="inputs" aria-label="Input file">
+    <label class="drop" id="drop" for="file">
+      <input type="file" id="file" accept=".xlsx,.xlsm,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv">
+      <b>D-Tools PoE list</b>
+      <span>Excel (.xlsx, .xls) or CSV, with PSE and PD rows in one table, such as the <i>PoE Associations</i> export from Project Editor › Tools › PoE</span>
+      <em id="fileStatus">No file yet</em>
+      <small>Drop the file here or click to choose</small>
     </label>
     <div class="side">
-      <button class="pri" id="sample" type="button">Load sample CSVs</button>
+      <button class="pri" id="sample" type="button">Load sample list</button>
       <button id="clear" type="button">Clear</button>
-      <p class="hint">A D-Tools <i>PoE Associations</i> export (saved as CSV) can go in either box; it holds both lists.</p>
+      <label class="inl" id="sheetWrap" hidden>Sheet <select id="sheet" aria-label="Worksheet"></select></label>
     </div>
   </section>
-  <div class="maps"><div id="pseMap"></div><div id="pdMap"></div></div>
+  <p id="detect" class="detect" hidden></p>
+  <div id="mapBox"></div>
 
   <section class="settings" aria-label="Assignment rules">
     <label class="chk"><input type="checkbox" id="useLimit" checked> Safety limit</label>
@@ -55,7 +49,7 @@
   <div id="notes" class="notes" hidden></div>
 
   <section id="empty" class="empty">
-    <p>Load a PSE list and a PD list, or press <b>Load sample CSVs</b> to see the tool working.</p>
+    <p>Drop a D-Tools PoE list above, or press <b>Load sample list</b> to see the tool working.</p>
   </section>
 
   <section id="results" hidden>
@@ -77,10 +71,13 @@
           <option value="all">All</option><option value="assigned">Assigned</option><option value="warn">Warnings</option>
           <option value="unassigned">Unassigned</option><option value="manual">Manual choices</option>
         </select>
-        <button class="pri" id="dlAll" type="button">Download assignments CSV</button>
-        <button id="dlUn" type="button">Unassigned CSV</button>
-        <button id="dlSum" type="button">Switch summary CSV</button>
       </div>
+    </div>
+    <div class="exports">
+      <button class="pri" id="dlXlsx" type="button">Download Excel (.xlsx)</button>
+      <button id="dlAll" type="button">Assignments CSV</button>
+      <button id="dlUn" type="button">Unassigned CSV</button>
+      <button id="dlSum" type="button">Switch summary CSV</button>
     </div>
     <p class="count" id="count"></p>
     <div class="scroll">
@@ -89,14 +86,14 @@
         <tbody id="tbody"></tbody>
       </table>
     </div>
-    <p class="hint">Change a switch in the table to override the automatic choice. Budgets, ports and warnings update at once; manual choices are kept when you re-run or change the rules.</p>
+    <p class="hint">Change a switch in the table to override the automatic choice. Budgets, ports and warnings update at once; manual choices are kept when you re-run or change the rules. The Excel download has Assignments, Unassigned, Switch summary and a <b>D-Tools layout</b> sheet (your list re-ordered by switch with PSE Terminal and Port ID filled in) to follow when you click Associate in D-Tools.</p>
   </section>
 </main>
 
-<footer class="wrap foot">Runs 100% client-side. Rules: standard and per-port wattage must match, ports and budget (with optional safety limit) are never exceeded by automatic assignment.</footer>
+<footer class="wrap foot">Runs 100% client-side. Rules: PoE standard and per-port wattage must match; ports and budget (with optional safety limit) are never exceeded by automatic assignment.</footer>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

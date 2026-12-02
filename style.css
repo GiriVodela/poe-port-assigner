@@ -22,10 +22,11 @@ button:disabled{opacity:.45;cursor:not-allowed}
 button.link{border:0;background:none;color:var(--cob);min-height:0;padding:0 0 0 6px;font-size:13px;text-decoration:underline}
 select,input[type=number],input[type=search]{background:var(--field);border:1px solid var(--line);border-radius:4px;padding:7px 9px;min-height:40px;font-size:15px}
 :focus-visible{outline:2px solid var(--cob);outline-offset:2px}
-.inputs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,260px);gap:14px;margin-top:22px}
+.inputs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,240px);gap:14px;margin-top:22px}
 .drop{position:relative;display:flex;flex-direction:column;gap:4px;border:2px dashed var(--line);border-radius:6px;padding:16px;background:var(--zone);cursor:pointer}
 .drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
-.drop b{font-size:17px}
+.drop{padding:22px 20px}
+.drop b{font-size:19px}
 .drop span,.drop small{color:var(--mut);font-size:14px}
 .drop em{font-style:normal;font-weight:600;overflow-wrap:anywhere}
 .drop.over{border-color:var(--cob);background:color-mix(in srgb,var(--cob) 12%,var(--zone))}
@@ -33,9 +34,10 @@ select,input[type=number],input[type=search]{background:var(--field);border:1px 
 .drop:focus-within{outline:2px solid var(--cob)}
 .side{display:flex;flex-direction:column;gap:8px}
 .hint{font-size:13px;color:var(--mut);margin:6px 0 0}
-.maps{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
-.maps details{margin-top:10px;border:1px solid var(--line);border-radius:6px;padding:8px 12px}
-.maps summary{cursor:pointer;font-weight:600}
+.detect{margin:12px 0 0;padding:10px 14px;border-radius:6px;border-left:4px solid var(--ok);background:var(--okbg);font-size:15px}
+.detect.bad{border-left-color:var(--bad);background:var(--badbg)}
+#mapBox details{margin-top:10px;border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+#mapBox summary{cursor:pointer;font-weight:600}
 .mapgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px 12px;margin-top:10px}
 .mapgrid label{display:flex;flex-direction:column;font-size:13px;color:var(--mut);gap:3px}
 .settings{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:20px;padding:12px 14px;border:1px solid var(--line);border-radius:6px}
@@ -90,9 +92,8 @@ table.grid{width:100%;border-collapse:collapse;font-size:14px}
 .foot{color:var(--mut);font-size:13px;padding-block:28px 40px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:4px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:92vw}
 .toast.show{opacity:1}
-@media (max-width:860px){.inputs{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.side{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;align-items:center}.maps{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:860px){.inputs{grid-template-columns:minmax(0,1fr)}.side{flex-direction:row;flex-wrap:wrap;align-items:center}}
 @media (max-width:600px){
-  .inputs{grid-template-columns:minmax(0,1fr)}
   #q{width:100%}
   .grid thead{display:none}
   .grid tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
@@ -104,3 +105,8 @@ table.grid{width:100%;border-collapse:collapse;font-size:14px}
 @media (prefers-reduced-motion:reduce){.meter i{transition:none}}
 .grid td:first-child b{white-space:nowrap}
 .grid td:first-child,.grid td:nth-child(2){min-width:150px}
+.exports{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.side .inl select{min-width:0;flex:1}
+[hidden]{display:none!important}
+.grid td select{max-width:190px}
+.grid td:nth-child(5){white-space:nowrap}

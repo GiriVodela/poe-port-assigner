@@ -1,167 +1,153 @@
 # PoE Port Assigner
 
-A static web tool that assigns PoE **Powered Devices (PDs)** to ports on **Power Sourcing Equipment (PSE / PoE switches)**. Upload a PSE list and a PD list as CSV files. The tool places every device it can, explains the ones it can't, and lets you download the port schedule as CSV.
+A static web tool that assigns PoE **Powered Devices (PDs)** to ports on **Power Sourcing Equipment (PSE / PoE switches)** from **one D-Tools export**. Drop in an Excel (`.xlsx`, `.xls`) or CSV file that lists switches and devices in one table. The tool:
 
-Everything runs in your browser. There is no backend, and your CSVs never leave your computer. The only external file is the PapaParse CSV library, loaded from a CDN; to remove that dependency, see [Running fully offline](#running-fully-offline).
+- splits the rows into PSEs and PDs,
+- places every device it can,
+- explains any device it can't place,
+- gives you the port schedule as Excel or CSV.
+
+Everything runs in your browser. There's no backend, and your file never leaves your computer. The only external file is the SheetJS spreadsheet library, loaded from the SheetJS CDN; to bundle it instead, see [Running fully offline](#running-fully-offline).
+
+Live: https://girivodela.github.io/poe-port-assigner/
 
 ---
 
-## How it works
+## Input: one D-Tools list
 
-### Rules
+Export the **PoE Associations** sheet from D-Tools SI (Project Editor › Tools › PoE) and drop the file on the page. The file can be:
+
+- **`.xlsx` or `.xls`.** If the workbook has several sheets, the active sheet is used. If the active sheet doesn't look like a PoE list, the tool picks the sheet that does. A **Sheet** dropdown lets you choose another sheet.
+- **`.csv`**, for example the same sheet saved as *CSV UTF-8*.
+
+Title rows above the header are skipped automatically, because the header row is detected.
+
+### How rows are split
+
+| Row becomes | When |
+|---|---|
+| **PSE** (switch) | The role column (D-Tools `Type`) says `PSE`. Without a role column: the row has a **Power Budget** above 0. |
+| **PD** (device) | The role column says `PD`. Without a role column: the row has **Watts** above 0. |
+| skipped | Neither of the above. The number of skipped rows is shown in the summary. |
+
+After upload you see a line such as *"Detected 3 PSE switches and 23 PD devices · 1 already associated in D-Tools (kept)"*. Under **Column mapping** you can change which column feeds each field if a header wasn't recognised.
+
+### Columns recognised
+
+Headers are matched ignoring case, spaces and punctuation. The D-Tools names are listed first.
+
+| Field | D-Tools header | Other accepted names |
+|---|---|---|
+| PoE role | `Type` (PSE / PD) | PoE Type, Role |
+| ID | `Component ID` | Device ID, Item ID, Tag, ID |
+| Name / model | `Name` | Model, Device Type, Description |
+| Location | `Location` | Room, Area, Site |
+| Rack / IDF, VLAN | — | Rack, IDF, MDF, Closet; VLAN |
+| System | `System` | |
+| PSE power budget | `Power Budget` | Max Power Budget W, PoE Budget |
+| PSE PoE ports | `Available Ports` | Total PoE Ports, PoE Ports, Port Count |
+| PSE max W per port | — | Max Watts Per Port |
+| PSE PoE standard | — | Supported PoE Standard |
+| PD watts | `Watts` | Required Power W, Power, Wattage |
+| PD class / standard | `Min. PoE Class` | Required PoE Standard, PoE Class |
+| Existing association | `PSE Terminal`, `Port ID` | |
+| Fixed PSE / port | — | Fixed PSE ID, Fixed Port |
+
+**What the tool infers from a D-Tools export:**
+
+- **Ports.** `Available Ports` counts *free* ports, so the tool adds back the PDs already associated to get each switch's total.
+- **Existing associations.** A PD with a `PSE Terminal` belongs to the PSE row above it and keeps that port.
+- **Terminal names, Port IDs and PoE standard.** These are learned from the existing associations (for example `POE-1 – PoE+` and Port ID 4), and then applied to every switch of the same model. Associate one PD per switch model in D-Tools before exporting to give the tool these details. Without them, port labels are plain numbers, Port IDs are left blank, and the standard is assumed to be 802.3at (PoE+). The page says so in the notes.
+
+---
+
+## Rules
 
 1. **Standard match.** A PD goes only on a PSE whose PoE standard is the same as or higher than the PD's (af → at → bt Type 3 → bt Type 4).
-2. **Per-port power.** The PD's required watts must not exceed the PSE's *Max W per port*. If that column is missing, the standard's limit is used: 15.4 / 30 / 60 / 90 W.
-3. **Port count.** Automatic assignment never exceeds a PSE's PoE port count. Ports listed in `Used_Ports` are skipped.
-4. **Power budget.** Automatic assignment never takes a PSE over its budget, or over the **safety limit** (80% by default) when that option is on.
-   - *Budget by → Device power* uses each PD's real wattage.
-   - *Budget by → Class allocation* reserves the full class power (15.4 / 30 / 60 / 90 W), which is how many switches allocate power when LLDP isn't used.
-5. **Location priority.** With *Prefer same rack / location / VLAN* on, each PD goes to the compatible PSE that matches it best: same Rack/IDF first, then same Location, then same VLAN, then the same first part of the location path (for example `Ground Floor\...`).
-6. **Order.** Fixed assignments and manual overrides are placed first. The remaining PDs are placed hardest-first (highest standard, then highest power), then grouped by location. *Pack* fills switches in the order they appear in the PSE list. *Balance* spreads the load evenly across switches.
-7. **Unassigned devices are explained.** The reason shown is the most fundamental one:
-   - **Standard mismatch:** no PSE supports the PD's standard.
-   - **Per-port power:** the PD needs more watts than any compatible port provides.
-   - **No free ports:** every compatible PSE is out of ports.
-   - **Insufficient power budget:** the reason message shows the largest headroom left on any switch.
+2. **Per-port power.** The PD's watts must not exceed the PSE's max W per port (15.4 / 30 / 60 / 90 W by standard if that column is missing).
+3. **Port count.** Automatic assignment never exceeds a PSE's PoE ports.
+4. **Power budget.** Automatic assignment never takes a PSE over its budget, or over the **safety limit** (80% by default) when that's on.
+   - *Budget by → Device power* uses each PD's watts.
+   - *Budget by → Class allocation* reserves full class power (15.4 / 30 / 60 / 90 W), which is how many switches allocate power without LLDP.
+5. **Location priority.** With *Prefer same rack / location / VLAN* on, each PD goes to the compatible PSE that matches it best: same Rack/IDF first, then same Location, then same VLAN, then the same first part of the location path.
+6. **Order of placement:**
+   1. Existing D-Tools associations.
+   2. Fixed rows and manual overrides.
+   3. Everything else, hardest first (highest standard, then highest power), grouped by location.
 
-Manual overrides made with the table dropdown are kept when you re-run or change the rules. If an override breaks a rule (wrong standard, over budget, no free port), the row is flagged **Warning** and says why.
+   *Pack* fills switches in list order. *Balance* spreads the load evenly across switches.
+7. **Unassigned devices are explained:** standard mismatch, per-port power, no free ports, or insufficient budget (with the largest headroom left).
 
-### Outputs
+Changing a switch in the table's dropdown overrides the automatic choice. Budgets recalculate at once, and overrides survive re-runs and rule changes. An override that breaks a rule is flagged **Warning** with the reason.
 
-| Button | File | Columns |
-|---|---|---|
-| Download assignments CSV | `poe_assignments_YYYY-MM-DD.csv` | PD_ID, Device_Type, PD_Location, PD_Rack, Required_PoE_Standard, Required_Power_W, Assigned_PSE_ID, Assigned_Port_Number, Port_Label, Port_ID, Power_Consumed_W, Remaining_PSE_Budget_W, Status, Notes |
-| Unassigned CSV | `poe_unassigned_YYYY-MM-DD.csv` | PD_ID, Device_Type, Location, Rack, Required_Power_W, Required_PoE_Standard, Reason |
-| Switch summary CSV | `poe_pse_summary_YYYY-MM-DD.csv` | PSE_ID, Location, Supported_PoE_Standard, Max_Watts_Per_Port, Max_Power_Budget_W, Safety_Limit_W, Load_W, Utilization_Pct, Remaining_W, Ports_Used, Total_PoE_Ports |
+## Outputs
+
+| Button | Contents |
+|---|---|
+| **Download Excel (.xlsx)** | Four sheets: **Assignments**, **Unassigned** (if any), **Switch summary**, and **D-Tools layout**. The last is your list re-ordered the way D-Tools shows it: each PSE with updated Port Utilization, Class Utilization and Available Ports, followed by its PDs with **PSE Terminal** and **Port ID** filled in. Use it as the checklist when you click **Associate** in D-Tools. |
+| Assignments CSV | PD_ID, Device_Type, PD_Location, PD_Rack, System, Required_PoE_Standard, Required_Power_W, Assigned_PSE_ID, Assigned_Port_Number, Port_Label, Port_ID, Power_Consumed_W, Remaining_PSE_Budget_W, Status, Notes |
+| Unassigned CSV | PD_ID, Device_Type, Location, Rack, Required_Power_W, Required_PoE_Standard, Reason |
+| Switch summary CSV | PSE_ID, Name, Location, Supported_PoE_Standard, Max_Watts_Per_Port, Max_Power_Budget_W, Safety_Limit_W, Load_W, Utilization_Pct, Remaining_W, Ports_Used, Total_PoE_Ports |
+
+D-Tools has no import for PoE associations, so the final step is still **Associate** in D-Tools, following the D-Tools layout sheet.
 
 ---
 
-## CSV templates
+## Sample
 
-Header names don't have to match exactly. The tool recognises common variations (case, spaces and underscores are ignored). You can also fix any column under **Column mapping** after you load a file. Columns marked * are required.
-
-### PSE list (`samples/pse_list.csv`)
+`samples/poe_list_sample.csv` (also loaded by **Load sample list**) uses the D-Tools layout, with a few extra optional columns:
 
 ```csv
-PSE_ID,Location,Rack,Total_PoE_Ports,Max_Power_Budget_W,Max_Watts_Per_Port,Supported_PoE_Standard,Port_Label_Prefix,First_Port_ID
-SW-MDF-01,Basement,MDF,24,370,30,802.3at,POE-,1
-SW-IDF-GF,Ground Floor,IDF-GF,16,240,30,802.3at,POE-,1
-SW-IDF-FF,First Floor,IDF-FF,8,124,30,802.3at,POE-,1
-SW-BT-01,Basement,MDF,8,480,90,802.3bt Type 4,POE-,1
+Type,Component ID,Name,Location,Rack,Power Budget,Available Ports,Max Watts Per Port,Supported PoE Standard,Watts,Min. PoE Class,PSE Terminal,Port ID
+PD,AP-GF-02,Ubiquiti : U6-Pro access point,Ground Floor,IDF-GF,,,,,18,PoE+,,
+PD,CAM-GF-01,Uniview : 4 MP bullet camera,Ground Floor,IDF-GF,,,,,6.5,PoE,,
+PD,PTZ-GF-01,Uniview : PTZ camera,Ground Floor,IDF-GF,,,,,45,PoE++ Type 3,,
+PSE,SW-MDF-01,Netgear : 24-port PoE+ switch,Basement,MDF,370,24,30,802.3at,,,,
+PSE,SW-IDF-GF,Netgear : 16-port PoE+ switch,Ground Floor,IDF-GF,240,15,30,802.3at,,,,
+PD,AP-GF-01,Ubiquiti : U6-Pro access point,Ground Floor,IDF-GF,,,,,18,PoE+,POE-1 - PoE+,1
 ```
 
-| Column | Meaning |
-|---|---|
-| `PSE_ID` * | Switch name or ID |
-| `Total_PoE_Ports` * | Number of PoE-capable ports |
-| `Max_Power_Budget_W` * | Total PoE budget in watts |
-| `Max_Watts_Per_Port` | Per-port limit. If blank, the standard's limit is used |
-| `Supported_PoE_Standard` | `802.3af`, `802.3at` / `PoE+`, `802.3bt Type 3`, `802.3bt Type 4`. If blank, 802.3at is assumed |
-| `Location`, `Rack`, `VLAN` | Optional, used to group devices with their nearest switch |
-| `Port_Label_Prefix` | Optional, e.g. `POE-` gives port labels like `POE-3` |
-| `First_Port_ID` | Optional ID of PoE port 1 (e.g. `4` if ports 1–3 are uplinks), used for the `Port_ID` column |
-| `Used_Ports` | Optional number of ports already in use (they're skipped) |
-
-### PD list (`samples/pd_list.csv`)
-
-```csv
-PD_ID,Device_Type,Location,Rack,Required_Power_W,Required_PoE_Standard,Fixed_PSE_ID,Fixed_Port
-AP-GF-01,Wi-Fi 6 access point,Ground Floor,IDF-GF,18,802.3at,SW-IDF-GF,1
-CAM-GF-01,4 MP bullet camera,Ground Floor,IDF-GF,6.5,802.3af,,
-PTZ-GF-01,PTZ camera,Ground Floor,IDF-GF,45,802.3bt Type 3,,
-DISP-B-01,PoE-powered display,Basement,MDF,71,802.3bt Type 4,,
-```
-
-| Column | Meaning |
-|---|---|
-| `PD_ID` * | Device name or ID |
-| `Required_Power_W` * | Maximum draw in watts. If blank, the standard's PD maximum is used (12.95 / 25.5 / 51 / 71.3 W) |
-| `Required_PoE_Standard` | As above. Also accepts `PoE`, `PoE+`, `PoE++`, `Class 0–8`, `Type 1–4`. If blank, it's worked out from the watts |
-| `Device_Type`, `Location`, `Rack`, `VLAN` | Optional |
-| `Fixed_PSE_ID`, `Fixed_Port` | Optional. Pins a device to a switch (and port), for example one that's already patched |
-
-### D-Tools SI exports
-
-A D-Tools **PoE Associations** export (from Project Editor › Tools › PoE), saved as **CSV UTF-8**, can be dropped into either box. That one file holds both lists:
-
-- The PSE rows supply the switches.
-- The PD rows supply the devices.
-- Devices that already have a PSE Terminal stay on that switch and port.
-- The terminal naming (`POE-n – PoE+`) and Port ID offset are learned from those existing associations and applied to every switch of the same model.
-
-D-Tools can't import associations, so use the downloaded assignments CSV as your checklist for **Associate** in D-Tools.
+In that last row, AP-GF-01 is already associated with SW-IDF-GF on POE-1. That's why SW-IDF-GF shows 15 available ports out of 16.
 
 ---
 
-## Publish on GitHub Pages
+## Updating the GitHub Pages site
 
-### Option A: terminal (Git installed)
+The site is served from `main` / root of `girivodela/poe-port-assigner`.
+
+### On github.com
+
+1. Open the repository and click **Add file › Upload files**.
+2. Drag in `index.html`, `style.css`, `app.js` and `README.md`, then click **Commit changes**. Files with the same name are replaced.
+3. Open the `samples` folder, upload `poe_list_sample.csv`, and delete the old `pse_list.csv` and `pd_list.csv` (open each file, then use **⋯ › Delete file**).
+4. Pages redeploys in about a minute.
+
+### With Git
 
 ```bash
-# 1. Put the files in a folder
-mkdir poe-port-assigner && cd poe-port-assigner
-#    copy index.html, style.css, app.js, README.md and the samples/ folder into it
-
-# 2. Create the repository locally
-git init
+git clone https://github.com/girivodela/poe-port-assigner.git
+cd poe-port-assigner
+# copy the new index.html, style.css, app.js, README.md and samples/poe_list_sample.csv in
+git rm samples/pse_list.csv samples/pd_list.csv
 git add .
-git commit -m "PoE Port Assigner"
-git branch -M main
-
-# 3a. With the GitHub CLI (creates the repo and pushes in one step)
-gh repo create poe-port-assigner --public --source=. --push
-
-# 3b. Or without the CLI: create an empty repo named poe-port-assigner on github.com
-#     (no README, no .gitignore), then:
-git remote add origin https://github.com/YOUR-USERNAME/poe-port-assigner.git
-git push -u origin main
+git commit -m "Single D-Tools Excel/CSV upload with auto PSE/PD split and Excel export"
+git push
 ```
-
-Then turn on Pages, either in the browser:
-
-> Repository › **Settings** › **Pages** › *Build and deployment* › Source: **Deploy from a branch** › Branch: **main**, folder **/(root)** › **Save**
-
-or with the CLI:
-
-```bash
-gh api -X POST repos/YOUR-USERNAME/poe-port-assigner/pages -f "source[branch]=main" -f "source[path]=/"
-```
-
-After a minute or two the tool is live at:
-
-```
-https://YOUR-USERNAME.github.io/poe-port-assigner/
-```
-
-### Option B: GitHub website only
-
-1. On github.com, click **New repository**. Name it `poe-port-assigner`, make it **Public**, and click **Create repository**.
-2. Click **uploading an existing file**. Drag in `index.html`, `style.css`, `app.js`, `README.md` and the `samples` folder, then click **Commit changes**.
-3. Go to **Settings › Pages**, set Source to **Deploy from a branch** and Branch to **main** with folder **/(root)**, then click **Save**.
-4. Wait about a minute, then open `https://YOUR-USERNAME.github.io/poe-port-assigner/`.
-
-> Pages on a **private** repository needs a paid GitHub plan (Pro, Team or Enterprise). On a free plan, the repository must be public. Your CSV data is never uploaded either way; only the tool's code is public.
-
-### Updating
-
-Edit the files and push again (`git add . && git commit -m "update" && git push`). Pages redeploys automatically.
 
 ---
 
 ## Running fully offline
 
-1. Download `papaparse.min.js` (version 5.4.1) from https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js into the same folder.
-2. In `index.html`, change the script line to `<script src="papaparse.min.js"></script>`.
-
-The tool then works from GitHub Pages or by opening `index.html` directly from disk, with no network access at all.
+1. Download `xlsx.full.min.js` from https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js into the same folder.
+2. In `index.html`, change the script line to `<script src="xlsx.full.min.js"></script>`.
 
 ## Files
 
 ```
-index.html     page structure
-style.css      styles (light and dark mode, phone layout)
-app.js         CSV parsing, assignment engine, dashboard, exports
-samples/       pse_list.csv and pd_list.csv templates (the same data as "Load sample CSVs")
+index.html                   page structure
+style.css                    styles (light and dark mode, phone layout)
+app.js                       file reading, PSE/PD split, assignment engine, dashboard, exports
+samples/poe_list_sample.csv  sample D-Tools-style list (the same data as "Load sample list")
 ```
 
 To support other header names, add them to the `alias` lists in `FIELDS` near the top of `app.js`, written in lowercase without spaces or punctuation.
